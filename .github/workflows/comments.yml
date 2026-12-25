@@ -1,0 +1,26 @@
+# Locks the access key of the comments (repository secret COMMENTS_TOKEN) so that only the prototype, opened with its password, can use it
+name: comments key
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [comments.pem, .github/workflows/comments.yml]
+permissions:
+  contents: write
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.COMMENTS_TOKEN }}
+    if: github.repository_owner == github.actor || github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ -z "$TOKEN" ]; then echo "The secret COMMENTS_TOKEN is not set yet"; exit 0; fi
+          printf %s "$TOKEN" | tr -d '[:space:]' | openssl pkeyutl -encrypt -pubin -inkey comments.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out c.bin
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add c.bin
+          git commit -m "Lock the comments key"
+          git pull --rebase
+          git push

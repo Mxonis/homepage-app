@@ -44,6 +44,6 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  if (/^(sw\.js|t\.bin|manifest\.webmanifest|icons\/.*|d\/.*)$/.test(path)) return;
+  if (/^(sw\.js|t\.bin|c\.bin|manifest\.webmanifest|icons\/.*|d\/.*)$/.test(path)) return;
   e.respondWith((async () => await ready() ? open(path) : fetch(e.request))());
 });
