@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homepage</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Homepage">
+<meta name="theme-color" content="#1c1c1e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{background:#1c1c1e;color:#fff;font:400 16px/22px -apple-system,system-ui,sans-serif;display:grid;place-items:center;padding:24px;-webkit-text-size-adjust:100%}
+form{width:100%;max-width:320px;text-align:center}h1{font-size:22px;line-height:28px;font-weight:700}p{color:#a1a1a6;margin:6px 0 24px}
+input,button{display:block;width:100%;height:52px;border:0;border-radius:26px;font:inherit;text-align:center;appearance:none;-webkit-appearance:none}
+input{background:#2c2c2e;color:#fff}input::placeholder{color:#8e8e93}input:focus{outline:2px solid #fff}
+button{background:#fff;color:#000;font-weight:600;margin-top:12px}button:disabled{opacity:.5}
+#note{min-height:22px;margin:14px 0 0;color:#ff8a8a}
+</style>
+</head>
+<body>
+<form id="f"><h1>Private prototype</h1><p>Enter the password to open it</p>
+<input id="p" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+<button id="b">Open</button><p id="note" role="alert"></p></form>
+<script>
+const SALT = 'B+i695N4jD4GnZIzdUb1Wg==', ROUNDS = 600000, $ = i => document.getElementById(i), note = t => { $('note').textContent = t; };
+const db = () => new Promise((ok, no) => { const r = indexedDB.open('gate', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const keep = async key => { const d = await db(); await new Promise((ok, no) => { const t = d.transaction('k', 'readwrite'); t.objectStore('k').put(key, 'key'); t.oncomplete = ok; t.onerror = () => no(t.error); }); d.close(); };
+const saved = async () => { const d = await db(), v = await new Promise(ok => { const r = d.transaction('k').objectStore('k').get('key'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(); }); d.close(); return v; };
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const derive = async word => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(SALT), iterations: ROUNDS }, await crypto.subtle.importKey('raw', new TextEncoder().encode(word), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+const fits = async key => { const r = await fetch('t.bin', { cache: 'no-store' }); if (!r.ok) throw Error('offline'); const b = await r.arrayBuffer(); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new TextEncoder().encode('t') }, key, b.slice(12)); return true; } catch { return false; } };
+const worker = 'serviceWorker' in navigator && navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => { r.active.postMessage('forget'); });
+if (!worker || !window.crypto?.subtle || !window.indexedDB) { note('This browser cannot open it. Please use Safari or Chrome, not a private tab.'); $('b').disabled = $('p').disabled = true; }
+else {
+  worker.catch(() => note('This browser cannot open it. Please use Safari or Chrome, not a private tab.'));
+  // the key may already be here (a forced reload skips the worker); the mark stops it from looping
+  (async () => { const k = await saved(); if (k && !sessionStorage.tried && await fits(k)) { sessionStorage.tried = 1; await worker; location.reload(); } })().catch(() => {});
+}
+$('f').addEventListener('submit', async e => {
+  e.preventDefault(); note(''); $('b').disabled = true; $('b').textContent = 'Opening…';
+  try {
+    const key = await derive($('p').value.toLowerCase().replace(/[\s\u2010-\u2015-]/g, ''));
+    if (!await fits(key)) { note('Wrong password'); $('p').select(); }
+    else { await keep(key); await worker; (await navigator.serviceWorker.ready).active.postMessage('forget'); sessionStorage.removeItem('tried'); location.reload(); return; }
+  } catch (x) { note(navigator.onLine ? 'Something went wrong, try again' : 'No connection'); }
+  $('b').disabled = false; $('b').textContent = 'Open';
+});
+</script>
+</body>
+</html>
