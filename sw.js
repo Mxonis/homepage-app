@@ -35,7 +35,7 @@ self.addEventListener('install', e => e.waitUntil(caches.open(BOX).then(c => c.a
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('message', e => { if (e.data === 'forget') { key = table = null; } });
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url); if (e.request.method !== 'GET' || !url.href.startsWith(ROOT)) return;
+  const url = new URL(e.request.url); if (e.request.method !== 'GET' || !url.href.startsWith(ROOT) || url.href.startsWith(ROOT + 'test/')) return; // test/ is a version of its own
   const path = decodeURIComponent((url.origin + url.pathname).slice(ROOT.length)) || 'index.html';
   if (e.request.mode === 'navigate') {
     e.respondWith((async () => {
